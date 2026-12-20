@@ -30,25 +30,31 @@ public final class ScanActivity extends Activity implements SurfaceHolder.Callba
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
         kit=new Masha(this);
+        getWindow().getDecorView().setSystemUiVisibility(5894);
         LinearLayout main=new LinearLayout(this);
-        main.setOrientation(LinearLayout.VERTICAL);main.setGravity(CENTER);
-        main.setBackgroundColor(BG);main.setPadding(kit.d(24),kit.d(32),kit.d(24),kit.d(24));
+        main.setOrientation(LinearLayout.HORIZONTAL);main.setGravity(CENTER);
+        main.setBackgroundColor(BG);
+        main.setPadding(kit.d(36),kit.d(12),kit.d(36),kit.d(12));
         setContentView(main);
-        TextView title=kit.type("Scan PC code",26,TEXT,kit.extra);
-        main.addView(title);
-        note=kit.type("Open Relay Host on your PC and point the camera at the QR code.",15,MUTED,kit.medium);
-        note.setGravity(CENTER);note.setPadding(0,kit.d(10),0,kit.d(24));main.addView(note);
-        int edge=Math.min(kit.d(340),getResources().getDisplayMetrics().widthPixels-kit.d(48));
+        int width=getResources().getDisplayMetrics().widthPixels;
+        int height=getResources().getDisplayMetrics().heightPixels;
+        int edge=Math.min(kit.d(334),Math.min(height-kit.d(48),Math.round(width*.43f)));
         window=new FrameLayout(this);
         window.setBackground(kit.shape(SURFACE,24));window.setClipToOutline(true);
         main.addView(window,new LinearLayout.LayoutParams(edge,edge));
         SurfaceView preview=new SurfaceView(this);
-        window.addView(preview,new FrameLayout.LayoutParams(edge,edge*4/3,CENTER));
+        window.addView(preview,new FrameLayout.LayoutParams(edge*4/3,edge,CENTER));
         preview.getHolder().addCallback(this);
+        LinearLayout copy=new LinearLayout(this);copy.setOrientation(LinearLayout.VERTICAL);copy.setGravity(CENTER);
+        LinearLayout.LayoutParams col=new LinearLayout.LayoutParams(0,-2,1);
+        col.leftMargin=kit.d(28);main.addView(copy,col);
+        TextView title=kit.type("Scan PC code",25,TEXT,kit.extra);
+        copy.addView(title);
+        note=kit.type("Point the camera at the QR code in Relay Host.",15,MUTED,kit.medium);
+        note.setGravity(CENTER);note.setPadding(0,kit.d(10),0,kit.d(24));copy.addView(note);
         TextView back=kit.type("Back to pairing",16,TEXT,kit.bold);back.setGravity(CENTER);
         kit.press(back,INSET,40,this::finish);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(edge,kit.d(52));lp.topMargin=kit.d(24);
-        main.addView(back,lp);
+        copy.addView(back,new LinearLayout.LayoutParams(-1,kit.d(52)));
         if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.CAMERA},1);
     }
@@ -70,7 +76,14 @@ public final class ScanActivity extends Activity implements SurfaceHolder.Callba
     private void start(){
         if(!resumed||holder==null||camera!=null||checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)return;
         try{
-            camera=Camera.open();
+            int index=0;
+            Camera.CameraInfo info=new Camera.CameraInfo();
+            for(int i=0;i<Camera.getNumberOfCameras();i++){
+                Camera.getCameraInfo(i,info);
+                if(info.facing==Camera.CameraInfo.CAMERA_FACING_BACK){index=i;break;}
+            }
+            Camera.getCameraInfo(index,info);
+            camera=Camera.open(index);
             Camera.Parameters p=camera.getParameters();
             Camera.Size best=null;
             for(Camera.Size size:p.getSupportedPreviewSizes()){
@@ -81,7 +94,16 @@ public final class ScanActivity extends Activity implements SurfaceHolder.Callba
             p.setPreviewFormat(ImageFormat.NV21);
             if(p.getSupportedFocusModes().contains(Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE))
                 p.setFocusMode(Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE);
-            camera.setParameters(p);camera.setDisplayOrientation(90);
+            camera.setParameters(p);
+            int degrees=getWindowManager().getDefaultDisplay().getRotation()*90;
+            int angle=(info.orientation-degrees+360)%360;
+            if(info.facing==Camera.CameraInfo.CAMERA_FACING_FRONT)angle=(720-info.orientation-degrees)%360;
+            camera.setDisplayOrientation(angle);
+            Camera.Size actual=camera.getParameters().getPreviewSize();
+            int edge=window.getLayoutParams().width;
+            int wide=Math.round(edge*(float)actual.width/actual.height);
+            window.getChildAt(0).setLayoutParams(new FrameLayout.LayoutParams(
+                angle%180==0?wide:edge,angle%180==0?edge:wide,CENTER));
             camera.setPreviewDisplay(holder);camera.startPreview();capture(camera);
         }catch(Exception e){stop();note.setText("Camera unavailable. Go back and enter the code manually.");}
     }
@@ -94,7 +116,8 @@ public final class ScanActivity extends Activity implements SurfaceHolder.Callba
                 String payload=null;
                 try{
                     int w=size.width,h=size.height;
-                    LuminanceSource luma=new PlanarYUVLuminanceSource(bytes,w,h,(w-h)/2,0,h,h,false);
+                    int side=Math.min(w,h);
+                    LuminanceSource luma=new PlanarYUVLuminanceSource(bytes,w,h,(w-side)/2,(h-side)/2,side,side,false);
                     payload=new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(luma))).getText();
                 }catch(Exception ignored){}
                 final String code=payload;

@@ -52,8 +52,11 @@ final class Masha {
         v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         return v;
     }
-    void press(View v,int color,int radius,Runnable click){
+    void fill(View v,int color,int radius){
         v.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x25ffffff),shape(color,radius),null));
+    }
+    void press(View v,int color,int radius,Runnable click){
+        fill(v,color,radius);
         v.setOnClickListener(t->{t.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);click.run();});
         v.setOnTouchListener(new Press(v));
     }

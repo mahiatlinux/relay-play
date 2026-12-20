@@ -19,7 +19,7 @@ Download **two files** from [Releases](https://github.com/mahiatlinux/relay-play
 1. Connect both devices to the same local network. The PC can use Ethernet. On Windows, allow Relay on your private network when prompted.
 2. Launch the game on your PC and enable keyboard controls in the launcher. Keep the game window visible.
 3. In **Relay Host**, choose your game under **Stream window**. Click **Refresh** if you just launched it. On Android, tap **Scan QR code** and allow camera access. If you already have a saved PC, tap **Pair another PC** first.
-4. Scan the square in Relay Host. Put the game in the foreground and lift your fingers once to enable input. The phone switches to landscape when you connect.
+4. Scan the square in Relay Host. Put the game in the foreground and lift your fingers once to enable input. Pairing, layout selection and play all use landscape orientation.
 
 The QR code works once and expires in five minutes. **New code** replaces it. Without a camera, choose **Enter a code instead** on the PC and **Enter code manually** on Android. Enter the displayed address and all 32 characters. Keep the QR and code private.
 
@@ -36,7 +36,7 @@ The **Stream window** menu on your PC lists visible windows by title and applica
 
 ## Controls
 
-Pick a starting layout on the home screen. In game, **swipe the layout name** to switch immediately or **tap it** to choose any of the seven layouts. Android Back opens session settings. Changing layouts and opening settings leave the game running. Use the Menu button to pause in games that support it.
+Tap one of the seven layouts under **Quick controls**. The gear button opens **Stream settings** for connection, quality, picture and audio. In game, **swipe the layout name** to switch immediately or **tap it** to choose any of the seven layouts. Android Back opens the session panel. Pick any layout there to resume immediately. Changing layouts and opening settings leave the game running. Use the Menu button to pause in games that support it.
 
 | Layout | How to play |
 | --- | --- |
