@@ -27,9 +27,18 @@ Download **two files** from the [latest release](https://github.com/mahiatlinux/
   <img src="docs/screenshots/relay-host.png" width="484" alt="Relay Host on Linux showing the window picker, the Android pairing QR code and the manual code option">
 </p>
 
-The screenshot uses an example address and inactive QR code. Scan the code on your own PC.
+Scan the code on your own PC. The example address and QR code shown here are inactive. Each real code works once and expires in five minutes. Click **New code** to replace it.
 
-The QR code works once and expires in five minutes. **New code** replaces it. Without a camera, choose **Enter a code instead** on the PC and **Enter code manually** on Android. Enter the displayed address and all 32 characters. Keep the QR and code private.
+<details>
+<summary><strong>Pair without a camera</strong></summary>
+
+On the PC, expand **Enter a code instead** below the QR code. On Android, tap **Enter code manually**. Enter the displayed PC address and all 32 characters, then tap **Pair and play**. Keep the pairing code private.
+
+<p align="center">
+  <img src="docs/screenshots/relay-manual.png" width="484" alt="Relay Host with Enter a code instead expanded, showing the location of the PC address and an inactive example code">
+</p>
+
+</details>
 
 **Next time**, start the host and game, then tap **Connect** on the phone. One phone can play at a time. Disconnecting leaves the game running. On Linux, closing the pairing window leaves the host running until you choose **Stop host** or sign out.
 
