@@ -6,6 +6,10 @@ Relay sends the game window and audio over your local network and sends touch or
 
 **Android is the only mobile client.** The game, launcher and saves stay on your Windows or Linux PC. Relay includes no games or launchers. It is independent of Microsoft, Xbox and VODKA.
 
+![Relay on Android with a paired PC, Connect button and seven quick control layouts](docs/screenshots/connected.png)
+
+[Download Relay](https://github.com/mahiatlinux/relay-play/releases/latest) · [Pair your phone](#pair-your-phone) · [Controls](#controls) · [Picture and speed](#picture-and-speed)
+
 ## Get started
 
 Download **two files** from the [latest release](https://github.com/mahiatlinux/relay-play/releases/latest). Choose the host for your PC and the Android APK.
@@ -23,20 +27,20 @@ Download **two files** from the [latest release](https://github.com/mahiatlinux/
 3. In **Relay Host**, choose your game under **Stream window**. Click **Refresh** if you just launched it. On Android, tap **Scan QR code** and allow camera access. If you already have a saved PC, tap **Pair another PC** first.
 4. Scan the square in Relay Host. Put the game in the foreground and lift your fingers once to enable input. Pairing, layout selection and play all use landscape orientation.
 
-<p align="center">
-  <img src="docs/screenshots/relay-host.png" width="484" alt="Relay Host on Linux showing the window picker, the Android pairing QR code and the manual code option">
-</p>
+| On the PC | On Android |
+| :---: | :---: |
+| <img src="docs/screenshots/relay-host.png" width="310" alt="Relay Host on Linux with the window picker and QR code"> | <img src="docs/screenshots/pair.png" width="580" alt="The Android pairing screen with Scan QR code selected as the main action"> |
 
-Scan the code on your own PC. The example address and QR code shown here are inactive. Each real code works once and expires in five minutes. Click **New code** to replace it.
+Scan the code on your own PC. The screenshots show example PC details and an inactive QR code. Each real code works once and expires in five minutes. Click **New code** to replace it.
 
 <details>
 <summary><strong>Pair without a camera</strong></summary>
 
 On the PC, expand **Enter a code instead** below the QR code. On Android, tap **Enter code manually**. Enter the displayed PC address and all 32 characters, then tap **Pair and play**. Keep the pairing code private.
 
-<p align="center">
-  <img src="docs/screenshots/relay-manual.png" width="484" alt="Relay Host with Enter a code instead expanded, showing the location of the PC address and an inactive example code">
-</p>
+| Find the code on your PC | Enter it on your phone |
+| :---: | :---: |
+| <img src="docs/screenshots/relay-manual.png" width="310" alt="Relay Host showing an inactive example pairing code"> | <img src="docs/screenshots/pair-manual.png" width="580" alt="Android manual pairing with fields for the PC address and pairing code"> |
 
 </details>
 
@@ -55,6 +59,10 @@ The **Stream window** menu on your PC lists visible windows by title and applica
 
 Tap one of the seven layouts under **Quick controls**. The gear button opens **Stream settings** for connection, quality, picture and audio. In game, **swipe the layout name** to switch immediately or **tap it** to choose any of the seven layouts. Android Back opens the session panel. Pick any layout there to resume immediately. Changing layouts and opening settings leave the game running. Use the Menu button to pause in games that support it.
 
+| Switch layouts during play | Adjust touch controls |
+| :---: | :---: |
+| ![Session with all seven layouts, movement editing and the option to hide buttons](docs/screenshots/session.png) | ![Touch settings for size, opacity, look speed, haptics and live statistics](docs/screenshots/touch.png) |
+
 | Layout | How to play |
 | --- | --- |
 | On foot | Left stick moves. Push past the top edge for sprint. Swipe open space to look. Hold the crosshair to aim or the bullet to fire. Both support dragging. Wheel and shield send LB and RB. The right buttons send jump, run, reload, enter, crouch and look behind. |
@@ -70,6 +78,12 @@ Use **Move controls** to reposition buttons per layout. You can also adjust butt
 The [action map](android/assets/controls.txt) translates the controls to keyboard and mouse input. Sticks use directional keys, triggers use button presses, and swiping sends relative mouse movement. Launcher bindings can change how these actions behave. Keyboard and mouse input pauses when the game loses focus.
 
 ## Picture and speed
+
+| Stream settings | Quality presets |
+| :---: | :---: |
+| ![Stream settings on the home screen](docs/screenshots/settings.png) | ![Quality options from 540p at 30 fps through 1080p at 60 fps](docs/screenshots/quality.png) |
+
+During play, use Android Back and tap **Stream** to [change settings without ending the session](docs/screenshots/session-stream.png). The frame rate and timing in these screenshots come from one Wi-Fi session and will vary by setup.
 
 - **Fit entire game** preserves the image, with bars where the phone and game have different proportions. **Zoom to fill screen** crops the edges to fill a wider screen.
 - The default target is 1080p at 60 fps and 18 Mbps. Actual frame rate depends on the PC, network and phone. For stutter, try 720p at 60 fps, a wired PC and 5 or 6 GHz Wi-Fi near your access point. Use **Stats** to see decoder output rate and timing.
