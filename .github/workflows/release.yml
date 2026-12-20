@@ -1,0 +1,145 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version number (x.y.z)
+        type: string
+        required: true
+        default: '1.4.0'
+      draft:
+        description: Attach all files to a private release draft
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.version || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    if: github.ref_type == 'tag' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      number: ${{ steps.parse.outputs.number }}
+    steps:
+      - id: parse
+        name: Validate release version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          number=${INPUT_VERSION:-${GITHUB_REF_NAME#v}}
+          [[ $number =~ ^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ && $number != 0.0.0 ]]
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: version
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+          cache: pip
+      - run: python -m pip install -r requirements.txt "pyinstaller>=6.11,<7"
+      - name: Build Windows host and process audio capture
+        run: ./windows/package.ps1 -Version "${{ needs.version.outputs.number }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: dist/Relay-*-windows-x64.zip
+          if-no-files-found: error
+
+  linux:
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install FFmpeg development libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libavcodec-dev libavutil-dev libavformat-dev libavdevice-dev libswscale-dev
+      - run: ./package-linux.sh "${{ needs.version.outputs.number }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux
+          path: dist/Relay-*-linux-x64.tar.gz
+          if-no-files-found: error
+
+  android:
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK components
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"'
+      - name: Build and verify signed APK
+        env:
+          KEY_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          RELAY_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          RELAY_VERSION: ${{ needs.version.outputs.number }}
+        run: |
+          umask 077
+          export RELAY_KEYSTORE="$RUNNER_TEMP/release.p12"
+          trap 'rm -f "$RELAY_KEYSTORE"' EXIT
+          printf '%s' "$KEY_B64" | base64 -d > "$RELAY_KEYSTORE"
+          unset KEY_B64
+          RELAY_APK="Relay-$RELAY_VERSION-android.apk" ./build.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android
+          path: Relay-*-android.apk
+          if-no-files-found: error
+
+  bundle:
+    needs: [version, windows, linux, android]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          merge-multiple: true
+          pattern: '{android,linux,windows}'
+      - name: Generate checksums
+        run: sha256sum Relay-*-android.apk Relay-*-linux-x64.tar.gz Relay-*-windows-x64.zip > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checksums
+          path: SHA256SUMS
+      - name: Prepare draft without publishing
+        if: github.ref_type == 'tag' || inputs.draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ needs.version.outputs.number }}
+        run: |
+          if gh release view "$TAG" --json isDraft > "$RUNNER_TEMP/release.json" 2>/dev/null; then
+            jq -e '.isDraft == true' "$RUNNER_TEMP/release.json"
+            gh release edit "$TAG" --target "$GITHUB_SHA"
+            gh release upload "$TAG" Relay-* SHA256SUMS --clobber
+          else
+            gh release create "$TAG" Relay-* SHA256SUMS --draft --target "$GITHUB_SHA" \
+              --title "Relay $TAG" --notes "Stream games from a Windows or Linux PC to Android over your local network. Designed for Xbox game launchers such as VODKA.
+
+          Download the host for your PC and the APK for Android 10 or newer. Open Relay Host, start your game on the PC, then choose **Scan QR code** in Relay on Android. See the [setup guide](https://github.com/$GH_REPO/blob/$GITHUB_SHA/README.md) for installation and controls. No games or launchers are included."
+          fi

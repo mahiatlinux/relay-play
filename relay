@@ -1,0 +1,52 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+unit=relay-play
+start() {
+    if ! systemctl --user is-active --quiet "$unit"; then
+        systemd-run --user --collect --unit="$unit" --working-directory="$PWD" \
+            --setenv="RELAY_BINDINGS=${RELAY_BINDINGS:-$PWD/../xbox-fun-game/bindings.ini}" \
+            --setenv="RELAY_GAME_EXE=${RELAY_GAME_EXE:-vodka.exe}" --setenv="RELAY_FFMPEG=${RELAY_FFMPEG:-ffmpeg}" \
+            --setenv="DISPLAY=$DISPLAY" --setenv="XAUTHORITY=${XAUTHORITY:-$HOME/.Xauthority}" \
+            /usr/bin/python3 -u "$PWD/host.py"
+    fi
+    echo "Relay PC · $(python3 host.py ip)"
+}
+case ${1:-start} in
+    start) start ;;
+    play)
+        start
+        if python3 -c 'from controls import game_window; game_window()' 2>/dev/null; then
+            echo "Using your running game. The mobile graphics profile applies on a fresh launch."
+            exit 0
+        fi
+        if pgrep -u "$UID" -x vodka-launcher >/dev/null; then
+            echo "VODKA is already starting or the launcher is open. Keep using that session."
+            exit 0
+        fi
+        if [[ ! -x ../play.sh ]]; then
+            echo "Start your game in the PC launcher, then focus its window."
+            exit 0
+        fi
+        # Scope all changes to this launch. The regular play.sh and saved PC settings stay intact.
+        export LARP_UPSCALER=dlss LARP_UPSCALER_SCALE=0.667 LARP_SHARPENING=0.3
+        export LARP_FRAME_GENERATION=off LARP_FRAME_RATE=60 LARP_REFLEX=on
+        exec ../play.sh
+        ;;
+    stop) systemctl --user stop "$unit" ;;
+    status) systemctl --user --no-pager status "$unit" ;;
+    pair) start; echo "One-use code, valid for five minutes"; python3 host.py pair ;;
+    usb) start; adb reverse tcp:47964 tcp:47964 ;;
+    install|connect)
+        start
+        adb get-state >/dev/null
+        if [[ $1 = install ]]; then
+            [[ -f Relay.apk ]] || ./build.sh
+            adb install -r Relay.apk
+        fi
+        adb reverse tcp:47964 tcp:47964
+        adb shell am start -S -n io.masher.relay/.MainActivity \
+          --es host "$(python3 host.py ip)" --es code "$(python3 host.py pair)" --ez play true
+        ;;
+    *) echo "Usage: ./relay start|play|stop|status|install|connect|pair|usb"; exit 2 ;;
+esac
