@@ -11,12 +11,15 @@ import tempfile
 import threading
 import time
 import tkinter as tk
+from tkinter import ttk
 import traceback
 import urllib.request
 import zipfile
 
 import qrcode
 import host
+from sources import choose, picker
+from windows_input import list_windows
 
 ROOT = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
 FFMPEG = host.CONFIG / "ffmpeg.exe"
@@ -60,6 +63,25 @@ class Window:
         self.closed = False
         self.text(self.root, "Relay Host", 22, bold=True)
         self.status = self.text(self.root, "Starting…", 11, MUTED)
+        self.text(self.root, "Stream window", 11, bold=True)
+        source = tk.Frame(self.root, bg=BG)
+        source.pack(fill="x", pady=(4, 4))
+        style = ttk.Style(self.root)
+        style.theme_use("clam")
+        style.configure("TCombobox", padding=10, foreground=TEXT, background="#24262c",
+                        arrowcolor=TEXT, bordercolor="#343844", darkcolor="#24262c", lightcolor="#24262c")
+        style.map("TCombobox", fieldbackground=[("readonly", "#24262c")],
+                  selectbackground=[("readonly", "#24262c")], selectforeground=[("readonly", TEXT)])
+        self.root.option_add("*TCombobox*Listbox.background", "#24262c")
+        self.root.option_add("*TCombobox*Listbox.foreground", TEXT)
+        self.root.option_add("*TCombobox*Listbox.selectBackground", BLUE)
+        self.choice = ttk.Combobox(source, state="readonly", width=49, font=("Segoe UI", 11),
+                                   postcommand=self.reload_sources)
+        self.choice.pack(side="left", fill="x", expand=True, padx=(0, 12))
+        self.choice.bind("<<ComboboxSelected>>", self.choose_source)
+        self.button(source, "Refresh", self.reload_sources)
+        self.source_note = self.text(self.root, "", 10, MUTED)
+        self.reload_sources()
         card = tk.Frame(self.root, bg=PANEL, padx=22, pady=22)
         card.pack(fill="x", pady=(20, 16))
         self.qr = tk.Label(card, bg=PANEL, bd=0)
@@ -69,7 +91,7 @@ class Window:
         self.text(guide, "Pair a phone", 16, bold=True)
         for line in ("1. Join the same network on both devices.",
                      "2. Open Relay on Android and tap Scan QR code.",
-                     "3. Scan the square, then focus your game on the PC."):
+                     "3. Scan the square, then focus the selected window."):
             self.text(guide, line, 11)
         self.timer = self.text(guide, "", 11, MUTED)
         self.manual = self.text(self.root, "", 11)
@@ -94,6 +116,21 @@ class Window:
                            cursor="hand2", relief="flat", bd=0, padx=18, pady=10)
         widget.pack(side="left", expand=True, fill="x", padx=(0, 8))
         return widget
+
+    def reload_sources(self):
+        self.rows, index, note = picker(list_windows())
+        self.choice.config(values=[title for title, _ in self.rows])
+        self.choice.current(index)
+        self.source_note.config(text=note)
+
+    def choose_source(self, event):
+        index = self.choice.current()
+        if index >= 0:
+            try:
+                choose(self.rows[index][1])
+                self.reload_sources()
+            except OSError:
+                self.source_note.config(text="Could not save the stream window.")
 
     def start(self):
         self.primary.config(state="disabled")

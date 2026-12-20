@@ -3,6 +3,7 @@
 import asyncio as aio
 import hashlib
 import ipaddress
+import json
 import os
 from pathlib import Path
 import secrets
@@ -14,6 +15,7 @@ import sys
 import time
 
 from wireless import Wireless
+from sources import CONFIG, selected, PAUSE
 from encoders import detect,ffmpeg
 WINDOWS=os.name=="nt"
 if WINDOWS:
@@ -21,7 +23,6 @@ if WINDOWS:
 else:
     from controls import Keyboard, game_window
 
-CONFIG = (Path(os.environ["LOCALAPPDATA"])/"Relay" if WINDOWS else Path.home()/".config"/"relay-play")
 PORT = 47964
 QUALITY = [(960, 540, 30, 4000), (1280, 720, 30, 8000), (1920, 1080, 30, 14500), (1280, 720, 60, 9500),
            (1920, 1080, 60, 18000)]
@@ -131,8 +132,6 @@ async def native_video(exe,window,mode,wireless,out):
                 if wireless.metadata:
                     await send(out,b"B",b"NVIDIA NVENC")
                 print(f"Native NVENC {w}x{h} at {fps}, up to {kbps} kbps")
-            if frames%(fps*4)==0 and await aio.to_thread(game_window)!=window:
-                raise RuntimeError("Game window changed")
     finally:
         wireless.encoder=None
         await stop(proc)
@@ -199,8 +198,6 @@ async def video(out, window, quality, wireless):
                     if wireless and wireless.metadata:
                         await send(out,b"B",backend.label.encode())
                     print(f"Streaming {w}x{h} at {fps} with {encoder}")
-                if frames % (fps*3) == 0 and await aio.to_thread(game_window) != window:
-                    raise RuntimeError("Game window changed")
         except (TimeoutError,aio.IncompleteReadError) as err:
             print(backend.label,"stalled",err)
         finally:
@@ -208,6 +205,26 @@ async def video(out, window, quality, wireless):
         if await aio.to_thread(game_window)!=window:
             break
     raise RuntimeError("Game capture ended")
+
+
+def output_ports(window):
+    """Prefer the selected PID, then a unique application match for Wine."""
+    pid, app = window[4], window[5].casefold()
+    graph = json.loads(subprocess.check_output(["pw-dump"], timeout=3))
+    nodes, names, ports = set(), set(), []
+    for obj in graph:
+        props = obj.get("info", {}).get("props", {})
+        if props.get("media.class") == "Stream/Output/Audio":
+            if pid and str(props.get("application.process.id")) == str(pid):
+                nodes.add(obj["id"])
+            elif any(str(props.get(k, "")).casefold() == app for k in
+                     ("application.process.binary", "application.name", "node.name")):
+                names.add(obj["id"])
+        if props.get("port.direction") == "out" and props.get("audio.channel") in ("FL", "FR"):
+            ports.append((props.get("node.id"), str(obj["id"]), props["audio.channel"]))
+    if not nodes and len(names) == 1 and (not pid or app.endswith(".exe")):
+        nodes = names
+    return [(port, channel) for node,port,channel in ports if node in nodes]
 
 
 async def audio(out, status, window):
@@ -224,22 +241,17 @@ async def audio(out, status, window):
                 "pw-record","-a","--target","0","--latency","480","--rate","48000","--format","s16",
                 "--channels","2","-P",f'{{ node.name = "{name}" }}',"-",stdout=aio.subprocess.PIPE)
             await aio.sleep(.25)
-            ports = await aio.to_thread(subprocess.check_output, ["pw-link", "-oI"], text=True)
             linked = set()
-            source=os.environ.get("RELAY_GAME_EXE","vodka.exe")
-            for line in ports.splitlines():
-                parts = line.split()
-                if len(parts) == 2 and parts[1] in (source+":output_FL",source+":output_FR"):
-                    ch = parts[1][-2:]
-                    if not await aio.to_thread(subprocess.call, ["pw-link","-P",parts[0],name+":input_"+ch]):
-                        linked.add(ch)
+            for port,ch in await aio.to_thread(output_ports, window):
+                if not await aio.to_thread(subprocess.call, ["pw-link","-P",port,name+":input_"+ch]):
+                    linked.add(ch)
             if len(linked) != 2:
                 raise RuntimeError("No stereo game stream")
         while True:
             pcm = await aio.wait_for(proc.stdout.readexactly(1920), 3)
             status["audio"] = True
             await send(out, b'A', pcm)
-    except (OSError, RuntimeError, TimeoutError, aio.IncompleteReadError) as err:
+    except (OSError, RuntimeError, TimeoutError, aio.IncompleteReadError, ValueError, subprocess.SubprocessError) as err:
         print("Game audio unavailable:", err)
     finally:
         status["audio"] = False
@@ -281,19 +293,35 @@ async def inputs(reader, out, keyboard, status, wireless):
             previous, report = flags, now
 
 
+async def watch_source(choice, window):
+    # Both GUIs write the preference atomically. The phone reconnects using its
+    # existing pairing, with fresh video, audio and key state for the new window.
+    while True:
+        for _ in range(5):
+            await aio.sleep(.2)
+            if selected() != choice:
+                return
+        if await aio.to_thread(game_window) != window:
+            return
+
+
 async def client(reader, out, token):
     try:
         line = await aio.wait_for(reader.readline(), 4)
         fields = line.strip().split()
-        if len(fields)==2 and fields[0]==b"STATUS" and secrets.compare_digest(fields[1],token.encode()):
-            state="Ready"
+        if len(fields)==2 and fields[0] in (b"STATUS", b"STATUS2") and secrets.compare_digest(fields[1],token.encode()):
+            state, source = "Ready", ""
             try:
-                await aio.to_thread(game_window)
+                target = await aio.to_thread(game_window)
+                source = target[5].replace("|", " ")[:48]
             except (OSError,RuntimeError,subprocess.SubprocessError):
-                state="Waiting for game"
+                state = "Paused" if selected() == PAUSE else "Waiting for game"
             if busy.locked():
                 state="In use"
-            await send(out,b"H",(socket.gethostname()+"|"+state).encode())
+            summary = socket.gethostname()[:63] + "|" + state
+            if fields[0] == b"STATUS2":
+                summary += "|" + source
+            await send(out,b"H",summary.encode())
             return
         if (len(fields) != 3 or fields[0] not in (b"RELAY1", b"RELAY2", b"RELAY3", b"RELAY4") or fields[2] not in (b'0',b'1',b'2',b'3',b'4')
                 or not authorize(fields[1], token)):
@@ -304,6 +332,7 @@ async def client(reader, out, token):
             await busy.acquire()
         try:
             try:
+                choice = selected()
                 window = await aio.to_thread(game_window)
                 keyboard = Keyboard(window)
             except (OSError, RuntimeError, subprocess.SubprocessError) as err:
@@ -328,7 +357,8 @@ async def client(reader, out, token):
             tcp.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,65536)
             tcp.setsockopt(socket.IPPROTO_TCP,socket.TCP_NODELAY,1)
             tasks = [aio.create_task(task) for task in (video(out,window,int(fields[2]),wireless),audio(out,status,window),
-                                                       inputs(reader,out,keyboard,status,wireless))]
+                                                       inputs(reader,out,keyboard,status,wireless),
+                                                       watch_source(choice,window))]
             try:
                 done,_ = await aio.wait(tasks, return_when=aio.FIRST_COMPLETED)
                 for task in done:

@@ -1,6 +1,8 @@
 # Relay
 
-Play PC games on your Android phone over Wi-Fi. Relay streams the game window and audio from your PC and sends touch or controller input back to the game. It's designed for Xbox game launchers such as **VODKA** that support keyboard and mouse controls.
+Stream the game supported by **VODKA and similar Xbox launchers** from your PC to Android.
+
+Relay sends the game window and audio over your local network and sends touch or controller input back to the PC. The launcher needs to support keyboard and mouse controls.
 
 **Android is the only mobile client.** The game, launcher and saves stay on your Windows or Linux PC. Relay includes no games or launchers. It is independent of Microsoft, Xbox and VODKA.
 
@@ -16,12 +18,21 @@ Download **two files** from [Releases](https://github.com/mahiatlinux/relay-play
 
 1. Connect both devices to the same local network. The PC can use Ethernet. On Windows, allow Relay on your private network when prompted.
 2. Launch the game on your PC and enable keyboard controls in the launcher. Keep the game window visible.
-3. Open **Relay Host** on the PC. On Android, tap **Scan QR code** and allow camera access. If you already have a saved PC, tap **Pair another PC** first.
+3. In **Relay Host**, choose your game under **Stream window**. Click **Refresh** if you just launched it. On Android, tap **Scan QR code** and allow camera access. If you already have a saved PC, tap **Pair another PC** first.
 4. Scan the square in Relay Host. Put the game in the foreground and lift your fingers once to enable input. The phone switches to landscape when you connect.
 
 The QR code works once and expires in five minutes. **New code** replaces it. Without a camera, choose **Enter a code instead** on the PC and **Enter code manually** on Android. Enter the displayed address and all 32 characters. Keep the QR and code private.
 
 **Next time**, start the host and game, then tap **Connect** on the phone. One phone can play at a time. Disconnecting leaves the game running. On Linux, closing the pairing window leaves the host running until you choose **Stop host** or sign out.
+
+## Choose what to stream
+
+The **Stream window** menu on your PC lists visible windows by title and application. Choose the actual game window, even if you launched it from another program. **Refresh** updates the list. The picker includes windows at least 320 × 180 pixels. Linux supports X11 and XWayland windows only.
+
+- Select a different window during play to switch video, audio and input. The phone reconnects automatically. **Pause sharing** stops the stream while keeping the pairing.
+- Relay remembers your selection locally. If you close the selected window, restore or reopen the game, then select it again. Windows from the same app can share audio because audio is captured by process.
+- **Automatic** follows VODKA by default. Set `RELAY_GAME_EXE` for a different automatic target. A manually selected window takes precedence.
+- Only the chosen app name is shown on the paired phone's home screen. The full list stays on the host. Keep private content out of the selected window.
 
 ## Controls
 
@@ -53,9 +64,9 @@ The [action map](android/assets/controls.txt) translates the controls to keyboar
 
 **Windows** uses [Windows Graphics Capture](https://ffmpeg.org/ffmpeg-filters.html#gfxcapture) or [GDI window capture](https://ffmpeg.org/ffmpeg-devices.html#gdigrab), with [process loopback audio](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/). The host looks for `ffmpeg.exe` beside the EXE, in its local app data or on PATH. **Get FFmpeg** downloads a separate [Gyan Windows build](https://www.gyan.dev/ffmpeg/builds/) and verifies the archive against the bundled SHA-256 digest. For offline setup, place a compatible FFmpeg binary beside Relay Host.exe. Logs are in `%LOCALAPPDATA%\Relay\host.log`.
 
-**Linux** targets an X11 or XWayland game window with PipeWire stereo audio and a systemd user session. The installer uses apt on Debian and Ubuntu. On other distributions install Python 3.11+, PyGObject with GTK 4, python-qrcode, cryptography, FFmpeg with x11grab, xwininfo, libXtst, pw-record and pw-link first. The optional native helper uses Ubuntu 24.04 FFmpeg libraries. If versions differ, the CLI handles streaming. Run `./build-host.sh` with a C compiler, pkg-config and FFmpeg development headers to rebuild it locally. Run `./relay status` for service logs and `./relay stop` to stop the host.
+**Linux** targets an X11 or XWayland game window with PipeWire stereo audio and a systemd user session. The installer uses apt on Debian and Ubuntu. On other distributions install Python 3.11+, PyGObject with GTK 4, python-qrcode, cryptography, FFmpeg with x11grab, xwininfo, xprop, libXtst, pw-dump, pw-record and pw-link first. The optional native helper uses Ubuntu 24.04 FFmpeg libraries. If versions differ, the CLI handles streaming. Run `./build-host.sh` with a C compiler, pkg-config and FFmpeg development headers to rebuild it locally. Run `./relay status` for service logs and `./relay stop` to stop the host.
 
-**Launcher settings** default to `vodka.exe`. Set `RELAY_GAME_EXE` before launching the host to target another compatible executable or Linux X11 window instance. Set `RELAY_BINDINGS` to an absolute path to a VODKA-style `bindings.ini` for custom assignments. Linux also looks for `../xbox-fun-game/bindings.ini`. A different launcher may need its own keyboard configuration or audio routing. A native Xbox console connection and iOS are unsupported.
+**Launcher settings** use `RELAY_GAME_EXE` for the automatic target executable or Linux X11 window instance. Set `RELAY_BINDINGS` to an absolute path to a VODKA-style `bindings.ini` for custom assignments. For VODKA, Linux also looks for `../xbox-fun-game/bindings.ini`. A different launcher may need its own keyboard configuration or audio routing. A native Xbox console connection and iOS are unsupported.
 
 ## Connection help
 
@@ -63,9 +74,9 @@ The [action map](android/assets/controls.txt) translates the controls to keyboar
 | --- | --- |
 | QR code disappeared | Choose **New code**, or use **Connect** if this phone already paired. |
 | PC appears offline | Check the address and network, disable guest isolation and allow TCP and UDP port 47964 on the private LAN. Restart the host and pair again if the PC address changed. |
-| Waiting for game | Restore the game window. Check the target executable and enable keyboard controls. |
+| Waiting for game | Restore the game window and click **Refresh** in Relay Host. Choose the game window, then focus it. |
 | Controls are inactive | Focus the game, release held touches and try again. On Windows, run both apps at the same privilege level. |
-| Video works without audio | Unmute Relay, start game audio and reconnect. Check that the target process is producing sound. Linux expects the game's stereo PipeWire ports. |
+| Video works without audio | Unmute Relay, start game audio and reconnect. Check that the target process is producing sound. Linux matches the selected process to stereo PipeWire outputs. If another process owns the audio, the stream may be silent. |
 
 Use a trusted LAN and keep port 47964 off the public internet. Pairing saves a certificate fingerprint and device token. To revoke all phones, stop Relay Host and remove `device.key` and any pending `pair` file from `%LOCALAPPDATA%\Relay` or `~/.config/relay-play`. Restart and pair again.
 

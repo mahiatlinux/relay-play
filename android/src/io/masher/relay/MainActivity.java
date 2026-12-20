@@ -124,7 +124,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             if(stream!=source)return;
             online=false;pad.clear();pad.setVisibility(View.INVISIBLE);
             message.setVisibility(View.VISIBLE);
-            message.setText((status.startsWith("Waiting for")?"Paired. Start the game on your PC":status)+"     ·     Tap to cancel");
+            message.setText((status.startsWith("Waiting for")?"Paired. Choose a window in Relay Host":status)+"     ·     Tap to cancel");
         });
     }
     void error(Stream source,String text){
@@ -277,7 +277,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             if(warning!=null)add(page,label(warning,14,RED),FIT,12);
             LinearLayout guide=card(INK,20);
             step(guide,"wifi","Join the same network","Use the Wi-Fi network your PC is on.",0);
-            step(guide,"monitor","Open Relay Host","On Windows, open Relay Host in the extracted folder. On Linux, find it in Applications.",20);
+            step(guide,"monitor","Open Relay Host","Start your game, then choose its window in Relay Host on the PC.",20);
             step(guide,"maximize","Scan the code","Point your phone at the square on your PC. If it expired, click New code.",20);
             add(page,guide,FIT,23);
             add(page,action("Scan QR code","maximize",BLUE,TEXT,()->startActivityForResult(new android.content.Intent(this,ScanActivity.class),77)),54,20);
@@ -320,8 +320,9 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             if(sessionGeneration!=generation||isFinishing())return;
             if(!result[0].isEmpty())name.setText(result[0]);
             switch(result[1]){
-                case "Ready":state.setText("Ready to play");break;
-                case "Waiting for game":state.setText("PC connected. Start the game on your PC.");break;
+                case "Ready":state.setText(result.length>2&&!result[2].isEmpty()?"Ready to play   ·   "+result[2]:"Ready to play");break;
+                case "Paused":state.setText("Sharing paused. Choose a window in Relay Host.");break;
+                case "Waiting for game":state.setText("Open your game, then choose its window in Relay Host.");break;
                 case "In use":state.setText("Another session is active.");break;
                 default:state.setText("Offline. Open Relay Host on the PC and check Wi-Fi.");
             }

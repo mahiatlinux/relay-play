@@ -11,6 +11,8 @@ import time
 gi.require_version("Gtk","4.0")
 from gi.repository import Gtk,GLib,Gdk
 from host import pair,lan_ip,CONFIG
+from controls import list_windows
+from sources import AUTO, choose, picker, selected
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/"lib"))
 import qrcode
@@ -36,12 +38,17 @@ class Host(Gtk.Application):
 
     def do_activate(self):
         if self.window:
+            self.reload_sources()
             if not self.code:self.refresh()
             self.window.present()
             return
         css=Gtk.CssProvider()
         css.load_from_data(b"""
         window { background:#0a0a0c; color:#f5f5f7; }
+        dropdown button { background:#1f2025; border-radius:14px; padding:10px 16px; }
+        dropdown popover contents, dropdown listview { background:#1f2025; color:#f5f5f7; }
+        dropdown row { padding:9px; }
+        dropdown row:selected { background:#2557ab; }
         .title { font-weight:800; font-size:26px; }
         .sub { color:#a9b7d6; font-size:14px; }
         .sheet { background:#172542; border-radius:24px; padding:22px; }
@@ -62,6 +69,22 @@ class Host(Gtk.Application):
         main.append(label("Relay Host","title"))
         self.info=label("","sub")
         main.append(self.info)
+        source=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8)
+        source.append(label("Stream window","body"))
+        line=Gtk.Box(spacing=12)
+        self.choice=Gtk.DropDown(hexpand=True)
+        self.choice.connect("notify::selected",self.choose_source)
+        line.append(self.choice)
+        refresh=Gtk.Button(label="Refresh")
+        refresh.connect("clicked",self.reload_sources)
+        line.append(refresh)
+        source.append(line)
+        self.source_note=label("","sub")
+        source.append(self.source_note)
+        main.append(source)
+        self.play_button=None
+        self.rows=[]
+        self.loading=False
         row=Gtk.Box(spacing=22)
         row.add_css_class("sheet")
         main.append(row)
@@ -73,7 +96,7 @@ class Host(Gtk.Application):
         column.set_size_request(294,-1)
         row.append(column)
         column.append(label("Pair a phone","h2"))
-        for text in ("1. Use the same network as this PC.","2. Open Relay on Android and tap Scan QR code.","3. Scan this square, then start the game on your PC."):
+        for text in ("1. Use the same network as this PC.","2. Open Relay on Android and tap Scan QR code.","3. Scan this square, then focus the selected window."):
             widget=label(text,"body");widget.set_max_width_chars(31);column.append(widget)
         self.countdown=label("","sub")
         column.append(self.countdown)
@@ -85,14 +108,40 @@ class Host(Gtk.Application):
         for title,callback in (("New code",self.refresh),("Stop host",self.stop),("Start game",self.play)):
             if title=="Start game" and not os.access(ROOT.parent/"play.sh",os.X_OK):continue
             button=Gtk.Button(label=title,hexpand=True)
-            if title=="Start game":button.add_css_class("primary")
+            if title=="Start game":self.play_button=button
+            if title=="New code":button.add_css_class("primary")
             button.connect("clicked",callback);buttons.append(button)
         main.append(label("Closing this window keeps Relay running. Use Stop host to end streaming.","sub"))
         self.window.connect("close-request",self.close)
         self.matrix=[]
+        self.reload_sources()
         self.refresh()
         GLib.timeout_add_seconds(1,self.tick)
         self.window.present()
+
+    def reload_sources(self,*_):
+        self.loading=True
+        try:
+            self.rows,index,note=picker(list_windows())
+            self.choice.set_model(Gtk.StringList.new([title for title,_ in self.rows]))
+            self.choice.set_selected(index)
+            self.source_note.set_label(note+"   ·   X11 / XWayland")
+            if self.play_button:self.play_button.set_visible(self.rows[index][1]==AUTO)
+        except (OSError,subprocess.SubprocessError):
+            self.source_note.set_label("Window list unavailable. Check your X11 display and x11-utils.")
+        finally:
+            self.loading=False
+
+    def choose_source(self,widget,*_):
+        if self.loading or widget.get_selected()>=len(self.rows):return
+        try:
+            value=self.rows[widget.get_selected()][1]
+            if value==selected():return
+            choose(value)
+        except OSError:
+            self.source_note.set_label("Could not save the stream window.")
+            return
+        self.reload_sources()
 
     def refresh(self,*_):
         result=command("start")

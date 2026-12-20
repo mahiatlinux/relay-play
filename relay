@@ -4,8 +4,10 @@ cd "$(dirname "$0")"
 unit=relay-play
 start() {
     if ! systemctl --user is-active --quiet "$unit"; then
+        args=()
+        if [[ -n ${RELAY_BINDINGS:-} ]]; then args+=("--setenv=RELAY_BINDINGS=$RELAY_BINDINGS"); fi
         systemd-run --user --collect --unit="$unit" --working-directory="$PWD" \
-            --setenv="RELAY_BINDINGS=${RELAY_BINDINGS:-$PWD/../xbox-fun-game/bindings.ini}" \
+            "${args[@]}" \
             --setenv="RELAY_GAME_EXE=${RELAY_GAME_EXE:-vodka.exe}" --setenv="RELAY_FFMPEG=${RELAY_FFMPEG:-ffmpeg}" \
             --setenv="DISPLAY=$DISPLAY" --setenv="XAUTHORITY=${XAUTHORITY:-$HOME/.Xauthority}" \
             /usr/bin/python3 -u "$PWD/host.py"

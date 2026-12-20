@@ -38,13 +38,13 @@ final class Stream extends Thread {
             for(int i=0;i<2;i++){
                 try(SSLSocket s=open((i==0)==wifi?host:"127.0.0.1")){
                     DataInputStream in=new DataInputStream(s.getInputStream());
-                    s.getOutputStream().write(("STATUS "+secret+"\n").getBytes("US-ASCII"));
+                    s.getOutputStream().write(("STATUS2 "+secret+"\n").getBytes("US-ASCII"));
                     int kind=in.readUnsignedByte(),n=in.readInt();
                     if(kind!='H'||n<1||n>300)break;
                     byte[] reply=new byte[n];
                     in.readFully(reply);
-                    String[] values=new String(reply,"UTF-8").split("[|]",2);
-                    if(values.length==2)status=values;
+                    String[] values=new String(reply,"UTF-8").split("[|]",3);
+                    if(values.length>=2)status=values;
                     break;
                 }catch(Exception ignored){closeSocket();}
             }

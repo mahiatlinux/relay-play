@@ -133,13 +133,14 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: v${{ needs.version.outputs.number }}
         run: |
+          notes="Stream the game supported by **VODKA and similar Xbox launchers** from your PC to Android.
+
+          Download the Windows or Linux host and the APK for Android 10 or newer. Start your game and pick it under **Stream window** in Relay Host. Choose **Scan QR code** in Relay on Android. See the [setup guide](https://github.com/$GH_REPO/blob/$GITHUB_SHA/README.md) for installation and controls. No games or launchers are included."
           if gh release view "$TAG" --json isDraft > "$RUNNER_TEMP/release.json" 2>/dev/null; then
             jq -e '.isDraft == true' "$RUNNER_TEMP/release.json"
-            gh release edit "$TAG" --target "$GITHUB_SHA"
+            gh release edit "$TAG" --draft --target "$GITHUB_SHA" --notes "$notes"
             gh release upload "$TAG" Relay-* SHA256SUMS --clobber
           else
             gh release create "$TAG" Relay-* SHA256SUMS --draft --target "$GITHUB_SHA" \
-              --title "Relay $TAG" --notes "Stream games from a Windows or Linux PC to Android over your local network. Designed for Xbox game launchers such as VODKA.
-
-          Download the host for your PC and the APK for Android 10 or newer. Open Relay Host, start your game on the PC, then choose **Scan QR code** in Relay on Android. See the [setup guide](https://github.com/$GH_REPO/blob/$GITHUB_SHA/README.md) for installation and controls. No games or launchers are included."
+              --title "Relay $TAG" --notes "$notes"
           fi

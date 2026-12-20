@@ -1,10 +1,11 @@
-"""Translate a fixed set of Relay actions to the local VODKA key bindings."""
+"""X11 window selection and keyboard or mouse input for Relay."""
 import ctypes as C
 import re
 import os
 import subprocess
 import time
 from pathlib import Path
+from sources import AUTO, DEFAULT, PAUSE, Window, resolve, selected
 
 BASE = Path(__file__).resolve().parent
 BINDINGS = Path(os.environ.get("RELAY_BINDINGS", BASE.parent / "xbox-fun-game/bindings.ini"))
@@ -13,35 +14,68 @@ SCHEMA = [line.split() for line in (BASE/"android/assets/controls.txt").read_tex
 assert len(SCHEMA) <= 63
 
 
+def xinfo(*args):
+    return subprocess.check_output(args, text=True, errors="replace", stderr=subprocess.DEVNULL,
+                                   env={**os.environ, "LC_ALL":"C.UTF-8"}, timeout=3)
+
+
+def list_windows(choice=None):
+    if choice == PAUSE:
+        return []
+    tree = xinfo("xwininfo", "-root", "-tree")
+    clients = {int(i, 16) for i in re.findall(r"0x[0-9a-f]+", xinfo("xprop", "-root", "_NET_CLIENT_LIST"))}
+    found = []
+    for handle,title,instance,kind,width,height in re.findall(
+            r'^\s*(0x[0-9a-f]+) "(.*)": \("([^"]*)" "([^"]*)"\)\s+(\d+)x(\d+)[+-]', tree, re.M):
+        wid, width, height = int(handle,16), int(width), int(height)
+        app = instance or kind
+        if not app or (clients and wid not in clients) or width < 320 or height < 180:
+            continue
+        if choice == AUTO and app.casefold() != DEFAULT.casefold():
+            continue
+        if choice and choice.get("mode") == "window" and wid != choice.get("handle"):
+            continue
+        try:
+            props = xinfo("xprop", "-id", handle, "_NET_WM_PID", "_NET_WM_STATE", "_NET_WM_WINDOW_TYPE")
+            if any(flag in props for flag in ("_NET_WM_STATE_HIDDEN", "_NET_WM_WINDOW_TYPE_DESKTOP",
+                                               "_NET_WM_WINDOW_TYPE_DOCK", "_NET_WM_WINDOW_TYPE_TOOLTIP")):
+                continue
+            match = re.search(r"_NET_WM_PID.*?=\s*(\d+)", props)
+            pid = int(match[1]) if match else 0
+            if pid == os.getpid() or (title == "Relay Host" and "relay" in app.lower()):
+                continue
+            if "IsViewable" not in xinfo("xwininfo", "-id", handle, "-stats"):
+                continue
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            continue  # Window closed during enumeration.
+        found.append(Window(wid, pid, app, title, width, height))
+    return found
+
+
 def game_window():
-    tree = subprocess.check_output(["xwininfo", "-root", "-tree"], text=True, errors="replace")
-    target = os.environ.get("RELAY_GAME_EXE", "vodka.exe")
-    title = r'.*\| VODKA[^"]*' if target.lower()=="vodka.exe" else '.*'
-    name = re.escape(target)
-    match = re.search(rf'^\s*(0x\w+) "{title}": \("{name}" "[^"]*"\)\s+(\d+)x(\d+)', tree, re.M|re.I)
-    if not match:
-        raise RuntimeError(f"Waiting for the {target} game window")
-    parent = int(match[1], 16)
-    children = subprocess.check_output(["xwininfo", "-id", match[1], "-children"], text=True, errors="replace")
-    windows = [(int(w)*int(h), int(xid, 16), int(w), int(h)) for xid,w,h in
-               re.findall(r'^\s*(0x\w+) .*?\s+(\d+)x(\d+)[+-]', children, re.M) if int(w) >= 640 and int(h) >= 360]
-    if windows:
-        _, capture, width, height = max(windows)
-    else:
-        capture, width, height = parent, int(match[2]), int(match[3])
-    if width < 640 or height < 360:
-        raise RuntimeError("Restore the game window on the PC")
-    return parent, capture, width, height
+    choice = selected()
+    w = resolve(list_windows(choice), choice)
+    capture, width, height = w.handle, w.width, w.height
+    # Wine may present the game inside an otherwise empty parent window.
+    if w.app.lower().endswith(".exe"):
+        children = xinfo("xwininfo", "-id", hex(w.handle), "-children")
+        windows = [(int(a)*int(b), int(xid,16), int(a), int(b)) for xid,a,b in
+                   re.findall(r'^\s*(0x\w+) .*?\s+(\d+)x(\d+)[+-]', children, re.M)
+                   if int(a) >= 640 and int(b) >= 360]
+        if windows:
+            _, capture, width, height = max(windows)
+    return w.handle, capture, width, height, w.pid, w.app
 
 
-def mapping():
+def mapping(app="vodka.exe"):
     options = {}
-    for line in (BINDINGS.read_text(encoding="utf-8-sig").splitlines() if BINDINGS.is_file() else []):
+    use_ini = "RELAY_BINDINGS" in os.environ or app.casefold() == "vodka.exe"
+    for line in (BINDINGS.read_text(encoding="utf-8-sig").splitlines() if use_ini and BINDINGS.is_file() else []):
         if "=" in line and not line.startswith("#"):
             key, value = line.split("=", 1)
             options[key.strip()] = [s.strip() for s in value.split(",")]
     if options.get("Enabled") == ["0"]:
-        raise RuntimeError("Enable keyboard controls in VODKA")
+        raise RuntimeError("Enable keyboard controls in your launcher")
     keys = []
     for name, action, default in SCHEMA:
         choices = options.get(action, [default])
@@ -64,7 +98,7 @@ class Keyboard:
         if not self.d:
             raise RuntimeError("Cannot open X display")
         self.held = {}
-        self.keys = [self.code(k) for k in mapping()]
+        self.keys = [self.code(k) for k in mapping(window[5])]
         self.alt = self.code("Alt")
         self.motion = set(self.keys[:8])
         self.allow = False

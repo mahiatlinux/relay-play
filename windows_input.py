@@ -4,6 +4,8 @@ from ctypes import wintypes as W
 import os
 from controls import Keyboard as BaseKeyboard, mapping
 
+from sources import Window, resolve, selected
+
 user = C.WinDLL("user32", use_last_error=True)
 kernel = C.WinDLL("kernel32",use_last_error=True)
 user.GetForegroundWindow.restype=W.HWND
@@ -13,19 +15,34 @@ user.SetProcessDPIAware()
 ENUM=C.WINFUNCTYPE(W.BOOL,W.HWND,W.LPARAM)
 
 
-def game_window():
+def list_windows(choice=None):
     windows=[]
     @ENUM
     def visit(hwnd, unused):
         handle=W.HWND(hwnd)
         if not user.IsWindowVisible(handle) or user.IsIconic(handle):
             return True
+        if choice and choice.get("mode") == "window" and hwnd != choice.get("handle"):
+            return True
+        title = C.create_unicode_buffer(512)
+        if not user.GetWindowTextW(handle, title, len(title)):
+            return True
+        kind = C.create_unicode_buffer(128)
+        user.GetClassNameW(handle, kind, len(kind))
+        if kind.value in ("Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"):
+            return True
+        cloaked = W.DWORD()
+        C.windll.dwmapi.DwmGetWindowAttribute(handle, 14, C.byref(cloaked), C.sizeof(cloaked))
+        if cloaked.value:
+            return True
         rect=W.RECT()
         user.GetClientRect(handle,C.byref(rect))
-        if rect.right<640 or rect.bottom<360:
+        if rect.right<320 or rect.bottom<180:
             return True
         pid=W.DWORD()
         user.GetWindowThreadProcessId(handle,C.byref(pid))
+        if pid.value == os.getpid():
+            return True
         process=kernel.OpenProcess(0x1000,False,pid)
         if not process:
             return True
@@ -35,15 +52,18 @@ def game_window():
             if not kernel.QueryFullProcessImageNameW(process,0,path,C.byref(size)):
                 return True
             exe=os.path.basename(path.value).lower()
-            if exe==os.environ.get("RELAY_GAME_EXE","vodka.exe").lower():
-                windows.append((hwnd,hwnd,rect.right,rect.bottom,pid.value))
+            windows.append(Window(hwnd, pid.value, exe, title.value, rect.right, rect.bottom))
         finally:
             kernel.CloseHandle(W.HANDLE(process))
         return True
     user.EnumWindows(visit,0)
-    if not windows:
-        raise RuntimeError("Waiting for the game window")
-    return max(windows,key=lambda w:w[2]*w[3])
+    return windows
+
+
+def game_window():
+    choice = selected()
+    w = resolve(list_windows(choice), choice)
+    return w.handle, w.handle, w.width, w.height, w.pid, w.app
 
 
 class Mouse(C.Structure):
@@ -72,7 +92,7 @@ def send(kind,event):
 class Keyboard(BaseKeyboard):
     def __init__(self,window):
         self.window=window
-        self.keys=[self.code(key) for key in mapping()]
+        self.keys=[self.code(key) for key in mapping(window[5])]
         self.held={}
         self.alt=self.code("Alt")
         self.motion=set(self.keys[:8])
