@@ -8,7 +8,7 @@ Relay sends the game window and audio over your local network and sends touch or
 
 ## Get started
 
-Download **two files** from [Releases](https://github.com/mahiatlinux/relay-play/releases). Choose the host for your PC and the Android APK.
+Download **two files** from the [latest release](https://github.com/mahiatlinux/relay-play/releases/latest). Choose the host for your PC and the Android APK.
 
 | Device | Download | First launch |
 | --- | --- | --- |
@@ -16,10 +16,18 @@ Download **two files** from [Releases](https://github.com/mahiatlinux/relay-play
 | Linux x64 | `Relay-…-linux-x64.tar.gz` | Extract the archive somewhere permanent. In the Relay folder run `./install-linux.sh`. Open **Relay Host** from Applications next time. |
 | Android 10 or later | `Relay-…-android.apk` | Open the APK on your phone, allow installation from that source if prompted, then open **Relay**. |
 
+### Pair your phone
+
 1. Connect both devices to the same local network. The PC can use Ethernet. On Windows, allow Relay on your private network when prompted.
 2. Launch the game on your PC and enable keyboard controls in the launcher. Keep the game window visible.
 3. In **Relay Host**, choose your game under **Stream window**. Click **Refresh** if you just launched it. On Android, tap **Scan QR code** and allow camera access. If you already have a saved PC, tap **Pair another PC** first.
 4. Scan the square in Relay Host. Put the game in the foreground and lift your fingers once to enable input. Pairing, layout selection and play all use landscape orientation.
+
+<p align="center">
+  <img src="docs/screenshots/relay-host.png" width="484" alt="Relay Host on Linux showing the window picker, the Android pairing QR code and the manual code option">
+</p>
+
+The screenshot uses an example address and inactive QR code. Scan the code on your own PC.
 
 The QR code works once and expires in five minutes. **New code** replaces it. Without a camera, choose **Enter a code instead** on the PC and **Enter code manually** on Android. Enter the displayed address and all 32 characters. Keep the QR and code private.
 
